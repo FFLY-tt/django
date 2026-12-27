@@ -1045,6 +1045,56 @@ class CsrfViewMiddlewareTestMixin(CsrfFunctionTestMixin):
 
     @override_settings(
         ALLOWED_HOSTS=["www.example.com"],
+        CSRF_TRUSTED_ORIGINS=["https://Dashboard.Example.COM"],
+    )
+    def test_good_origin_csrf_trusted_origin_case_insensitive(self):
+        """
+        CSRF_TRUSTED_ORIGINS exact matching is case-insensitive for both the
+        setting and the request Origin header, while different domains are
+        rejected.
+        """
+        for request_origin in (
+            "https://dashboard.example.com",
+            "https://Dashboard.Example.COM",
+        ):
+            with self.subTest(request_origin=request_origin):
+                req = self._get_POST_request_with_token()
+                req._is_secure_override = True
+                req.META["HTTP_HOST"] = "www.example.com"
+                req.META["HTTP_ORIGIN"] = request_origin
+                mw = CsrfViewMiddleware(post_form_view)
+                self.assertIs(mw._origin_verified(req), True)
+                resp = mw.process_view(req, post_form_view, (), {})
+                self.assertIsNone(resp)
+                self.assertEqual(
+                    mw.allowed_origins_exact, {"https://dashboard.example.com"}
+                )
+                self.assertEqual(mw.allowed_origin_subdomains, {})
+
+        with override_settings(
+            CSRF_TRUSTED_ORIGINS=["https://dashboard.example.com"],
+        ):
+            req = self._get_POST_request_with_token()
+            req._is_secure_override = True
+            req.META["HTTP_HOST"] = "www.example.com"
+            req.META["HTTP_ORIGIN"] = "https://Dashboard.Example.COM"
+            mw = CsrfViewMiddleware(post_form_view)
+            self.assertIs(mw._origin_verified(req), True)
+            resp = mw.process_view(req, post_form_view, (), {})
+            self.assertIsNone(resp)
+
+        bad_req = self._get_POST_request_with_token()
+        bad_req._is_secure_override = True
+        bad_req.META["HTTP_HOST"] = "www.example.com"
+        bad_req.META["HTTP_ORIGIN"] = "https://other.example.com"
+        mw = CsrfViewMiddleware(post_form_view)
+        self.assertIs(mw._origin_verified(bad_req), False)
+        with self.assertLogs("django.security.csrf", "WARNING"):
+            bad_resp = mw.process_view(bad_req, post_form_view, (), {})
+        self.assertEqual(bad_resp.status_code, 403)
+
+    @override_settings(
+        ALLOWED_HOSTS=["www.example.com"],
         CSRF_TRUSTED_ORIGINS=["https://*.example.com"],
     )
     def test_good_origin_wildcard_csrf_trusted_origin_allowed(self):

@@ -182,7 +182,11 @@ class CsrfViewMiddleware(MiddlewareMixin):
 
     @cached_property
     def allowed_origins_exact(self):
-        return {origin for origin in settings.CSRF_TRUSTED_ORIGINS if "*" not in origin}
+        return {
+            origin.lower()
+            for origin in settings.CSRF_TRUSTED_ORIGINS
+            if "*" not in origin
+        }
 
     @cached_property
     def allowed_origin_subdomains(self):
@@ -283,7 +287,7 @@ class CsrfViewMiddleware(MiddlewareMixin):
             )
             if request_origin == good_origin:
                 return True
-        if request_origin in self.allowed_origins_exact:
+        if request_origin.lower() in self.allowed_origins_exact:
             return True
         try:
             parsed_origin = urlsplit(request_origin)
